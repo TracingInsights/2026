@@ -1174,7 +1174,12 @@ class SeasonSessionExtractor:
                             .reset_index(drop=True)
                         )
 
-            lap_weather = _lap_weather_to_column_lists(driver_laps, session_weather_df)
+            lap_weather = _lap_weather_to_column_lists(
+                driver_laps,
+                session_weather_df.reindex(driver_laps.index)
+                if session_weather_df is not None
+                else None,
+            )
             mini_sector_columns = _mini_sector_columns_from_laps(
                 driver_laps,
                 self._get_driver_mini_sector_map(
@@ -1275,6 +1280,9 @@ class SeasonSessionExtractor:
             if hasattr(laps, "get_weather_data"):
                 try:
                     session_weather_df = laps.get_weather_data()
+                    # one row per lap in `laps` order: align it with the laps' index so
+                    # each driver gets their own laps' weather (not the first driver's rows)
+                    session_weather_df.index = laps.index
                 except Exception:
                     pass
 

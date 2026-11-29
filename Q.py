@@ -996,7 +996,12 @@ class SeasonSessionExtractor:
 
             session_name = getattr(f1session, "name", None) or session_name
 
-            lap_weather = _lap_weather_to_column_lists(driver_laps, session_weather_df)
+            lap_weather = _lap_weather_to_column_lists(
+                driver_laps,
+                session_weather_df.reindex(driver_laps.index)
+                if session_weather_df is not None
+                else None,
+            )
             quali_segments = _laps_to_quali_segment(
                 driver, driver_laps, f1session, session_name
             )
@@ -1267,6 +1272,9 @@ class SeasonSessionExtractor:
             if hasattr(f1session.laps, "get_weather_data"):
                 try:
                     session_weather_df = f1session.laps.get_weather_data()
+                    # one row per lap in session-laps order: align it with the laps' index so
+                    # each driver gets their own laps' weather (not the first driver's rows)
+                    session_weather_df.index = f1session.laps.index
                 except Exception:
                     pass
 
