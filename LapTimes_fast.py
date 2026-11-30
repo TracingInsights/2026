@@ -36,6 +36,7 @@ import pandas as pd
 import psutil
 import requests
 
+import Overtakes
 from fast_telemetry import install_fast_api_parsers, prefetch_session_pages
 from team_radio import fetch_team_radio, save_session_radios
 
@@ -107,6 +108,9 @@ if invalid_target_sessions:
 
 # Download OpenF1 team radio MP3s for every processed session.
 DOWNLOAD_TEAM_RADIO = True
+
+# Sessions that also get overtakes.json (Overtakes.py's counter).
+OVERTAKES_SESSIONS = ("Race", "Sprint")
 
 ORJSON_OPTS = orjson.OPT_SERIALIZE_NUMPY | orjson.OPT_NON_STR_KEYS
 
@@ -1366,6 +1370,29 @@ class SeasonSessionExtractor:
         except Exception as e:
             logger.error("Error processing %s: %s", label, e)
 
+    def write_overtakes(self, event_name: str, session_name: str) -> None:
+        """Write {event}/{session}/overtakes.json for a Race or Sprint.
+
+        Same counter and output as Overtakes.py (overtakes_count.py: F1's
+        live-timing running order, five small archive pages, no telemetry),
+        so every race gets its overtakes.json in the same run as its
+        laptimes. A failure here is logged and never stops the laptimes run;
+        `python Overtakes.py "<event>"` re-runs just this step.
+        """
+        if session_name not in OVERTAKES_SESSIONS:
+            return
+        label = f"{event_name} - {session_name}"
+        try:
+            api_path = Overtakes.session_api_path(self.year, event_name, session_name)
+            if api_path is None:
+                logger.info("%s: no such session; overtakes skipped", label)
+                return
+            pages = Overtakes.fetch_pages(api_path)
+            if not Overtakes.write_session(pages, self.year, event_name, session_name, "."):
+                logger.error("%s: overtakes.json not written", label)
+        except Exception as e:
+            logger.error("%s: overtakes failed: %s: %s", label, type(e).__name__, e)
+
     def process_all(self) -> None:
         logger.info("Starting laptimes extraction for %d", self.year)
         start_time = time.time()
@@ -1386,6 +1413,7 @@ class SeasonSessionExtractor:
                     self.process_event_session(event_name, session_name)
                 except Exception as e:
                     logger.error("Failed %s %s: %s", event_name, session_name, e)
+                self.write_overtakes(event_name, session_name)
                 check_memory_usage(session_cache=self._session_cache)
 
         elapsed = time.time() - start_time
