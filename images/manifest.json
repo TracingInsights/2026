@@ -34,6 +34,17 @@
       "source": "https://media.formula1.com/image/upload/v1740000001/common/f1/2026/alpine/piegas01/2026alpinepiegas01right.webp"
     },
     {
+      "driver": "MIN",
+      "team": "Alpine",
+      "fn": "Gabriele",
+      "ln": "Mini",
+      "file": "drivers/Alpine/MIN.webp",
+      "width": 128,
+      "height": 128,
+      "rendition": "original",
+      "source": "https://media.formula1.com/image/upload/v1740000001/common/f1/2026/alpine/gabmin01/2026alpinegabmin01right.webp"
+    },
+    {
       "driver": "ALO",
       "team": "Aston Martin",
       "fn": "Fernando",
@@ -98,6 +109,17 @@
       "height": 3840,
       "rendition": "original",
       "source": "https://media.formula1.com/image/upload/v1740000001/common/f1/2026/audi/nichul01/2026audinichul01right.webp"
+    },
+    {
+      "driver": "SLA",
+      "team": "Audi",
+      "fn": "Freddie",
+      "ln": "Slater",
+      "file": "drivers/Audi/SLA.webp",
+      "width": 128,
+      "height": 128,
+      "rendition": "original",
+      "source": "https://media.formula1.com/image/upload/v1740000001/common/f1/2026/audi/fresla01/2026audifresla01right.webp"
     },
     {
       "driver": "BOT",
@@ -175,6 +197,17 @@
       "height": 3840,
       "rendition": "original",
       "source": "https://media.formula1.com/image/upload/v1740000001/common/f1/2026/haasf1team/olibea01/2026haasf1teamolibea01right.webp"
+    },
+    {
+      "driver": "CAM",
+      "team": "Haas F1 Team",
+      "fn": "Rafael",
+      "ln": "Camara",
+      "file": "drivers/Haas F1 Team/CAM.webp",
+      "width": 1336,
+      "height": 3840,
+      "rendition": "original",
+      "source": "https://media.formula1.com/image/upload/v1740000001/common/f1/2026/haasf1team/rafcam01/2026haasf1teamrafcam01right.webp"
     },
     {
       "driver": "HIR",
@@ -296,6 +329,17 @@
       "height": 3840,
       "rendition": "original",
       "source": "https://media.formula1.com/image/upload/v1740000001/common/f1/2026/racingbulls/arvlin01/2026racingbullsarvlin01right.webp"
+    },
+    {
+      "driver": "TSO",
+      "team": "Racing Bulls",
+      "fn": "Nikola",
+      "ln": "Tsolov",
+      "file": "drivers/Racing Bulls/TSO.webp",
+      "width": 128,
+      "height": 128,
+      "rendition": "original",
+      "source": "https://media.formula1.com/image/upload/v1740000001/common/f1/2026/racingbulls/niktso01/2026racingbullsniktso01right.webp"
     },
     {
       "driver": "TSU",
