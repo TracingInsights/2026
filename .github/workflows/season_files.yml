@@ -1,0 +1,193 @@
+name: Season files
+
+# Writes the files that tif1 reads first (https://github.com/TracingInsights/tif1), next to the JSON:
+#   {gp}/{session}/session.v1.bin           a session's small files in one
+#   {gp}/{session}/{driver}/tel.v3.N.bin    ten laps of a driver's telemetry
+#   formats.v1.json                         which sessions have them
+# The JSON files stay as they are. Every file is decoded and compared with its JSON before it is kept.
+#
+# Without "publish" nothing is committed: the run only shows that every weekend encodes, and its size.
+# A run skips the telemetry files that exist already.
+#
+# This file is a copy of tools/data/season_files.yml in the tif1 repository: change it there.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Commit the files to main (off = trial run)"
+        type: boolean
+        default: false
+      event:
+        description: "One event folder only, e.g. Bahrain Grand Prix (empty = the whole season)"
+        type: string
+        default: ""
+      tif1_ref:
+        description: "tif1 commit, tag or branch with the encoders"
+        type: string
+        default: "main"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: season-files
+  cancel-in-progress: false
+
+env:
+  TIF1_NATIVE: "0.4.0"
+
+jobs:
+  events:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      events: ${{ steps.list.outputs.events }}
+    steps:
+      - name: Checkout (file list only)
+        uses: actions/checkout@v7
+        with:
+          filter: blob:none
+          sparse-checkout: /README.md
+          sparse-checkout-cone-mode: false
+
+      - name: List the events
+        id: list
+        env:
+          EVENT: ${{ inputs.event }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, subprocess, sys
+          files = subprocess.run(["git", "ls-files", "-z"], check=True, capture_output=True).stdout
+          paths = [path.split("/") for path in files.decode().split("\0")]
+          events = sorted({p[0] for p in paths if len(p) == 3 and p[2] == "drivers.json"})
+          if only := os.environ["EVENT"].strip():
+              events = [event for event in events if event == only]
+          if not events:
+              sys.exit("no such event")
+          print("events=" + json.dumps(events, ensure_ascii=False))
+          PY
+
+  encode:
+    needs: events
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        event: ${{ fromJSON(needs.events.outputs.events) }}
+    steps:
+      - name: Checkout the event
+        uses: actions/checkout@v7
+        with:
+          path: season
+          filter: blob:none
+          sparse-checkout: ${{ matrix.event }}
+
+      - name: Checkout tif1
+        uses: actions/checkout@v7
+        with:
+          repository: TracingInsights/tif1
+          ref: ${{ inputs.tif1_ref }}
+          path: tif1
+
+      - name: Checkout the classifications
+        uses: actions/checkout@v7
+        with:
+          repository: TracingInsights-Archive/Stats
+          path: stats
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Install tif1 with the released reader
+        run: |
+          echo "tif1-native==$TIF1_NATIVE" > overrides.txt
+          uv pip install --system --overrides overrides.txt ./tif1
+          python -c "from tif1.core_utils import json_utils as j; assert j.native_columnar_decoder_available()"
+
+      - name: Encode and verify
+        env:
+          EVENT: ${{ matrix.event }}
+          YEAR: ${{ github.event.repository.name }}
+        run: |
+          set -o pipefail
+          python tif1/tools/data/encode_driver_telemetry.py --repo-dir season --verify --jobs 4 | tee log.txt
+          python tif1/tools/data/encode_session_bundle.py --repo-dir season --year "$YEAR" \
+            --stats-dir stats --verify --skip-unchanged | tee -a log.txt
+          { echo "### $EVENT"; echo '```'; cat log.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          cd season
+          find . -mindepth 3 \( -name 'tel.v3.*.bin' -o -name session.v1.bin \) -print0 \
+            | tar -cf ../files.tar --null -T -
+          ls -l ../files.tar
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: season-files-${{ strategy.job-index }}
+          path: files.tar
+          retention-days: 3
+
+  publish:
+    # Only when every event was encoded and verified.
+    needs: encode
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout (file list only)
+        uses: actions/checkout@v7
+        with:
+          path: season
+          filter: blob:none
+          sparse-checkout: /README.md
+          sparse-checkout-cone-mode: false
+
+      - name: Checkout tif1
+        uses: actions/checkout@v7
+        with:
+          repository: TracingInsights/tif1
+          ref: ${{ inputs.tif1_ref }}
+          path: tif1
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Install tif1
+        run: |
+          echo "tif1-native==$TIF1_NATIVE" > overrides.txt
+          uv pip install --system --overrides overrides.txt ./tif1
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: season-files-*
+          path: files
+
+      - name: Commit the files and the index
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          for tar in files/*/files.tar; do tar -xf "$tar" -C season; done
+          cd season
+          git config advice.updateSparsePath false
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          find . -mindepth 3 \( -name 'tel.v3.*.bin' -o -name session.v1.bin \) -print0 \
+            | git add --force --sparse --pathspec-from-file=- --pathspec-file-nul
+          python ../tif1/tools/data/build_formats_index.py --repo-dir . --git | tee -a "$GITHUB_STEP_SUMMARY"
+          git add --force --sparse formats.v1.json
+          if git diff --cached --name-only --diff-filter=MD | grep -v -E '(^|/)(session\.v1\.bin|tel\.v3\.[0-9]+\.bin|formats\.v1\.json)"?$'; then
+            echo "The files above would change too: stopped."; exit 1
+          fi
+          echo "$(git diff --cached --name-only | wc -l) files to commit" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$PUBLISH" != "true" ]; then echo "Trial run: nothing committed."; exit 0; fi
+          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+          git commit -q -m "Add the tif1 season files (tel.v3, session.v1)"
+          git push origin HEAD:main

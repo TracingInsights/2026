@@ -25,7 +25,7 @@ on:
   push:
     branches: [main]
   workflow_run:
-    workflows: [FP1, FP2, FP3, Q, R, SQ, SR, cor, pre, LappyTimey, SessionLappyTimey]
+    workflows: [FP1, FP2, FP3, Q, R, SQ, SR, cor, pre, LappyTimey, SessionLappyTimey, Season files]
     types: [completed]
 
 permissions:

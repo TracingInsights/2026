@@ -98,6 +98,10 @@ def main() -> int:
     if token is not None and not token.strip():
         token = None
 
+    if token is None and os.environ.get("GITHUB_ACTIONS") and not args.dry_run:
+        print("HF_TOKEN is empty: set the repository secret", file=sys.stderr)
+        return 1
+
     from huggingface_hub import HfApi, batch_bucket_files
 
     api = HfApi(token=token)
@@ -143,7 +147,7 @@ def main() -> int:
             f"batches={len(batches)} workers={args.workers} batch={args.batch_size}",
             flush=True,
         )
-        done = 0
+        done = failed = 0
         t0 = time.time()
         with ProcessPoolExecutor(max_workers=args.workers) as ex:
             futs = [ex.submit(upload_batch, b) for b in batches]
@@ -153,6 +157,7 @@ def main() -> int:
                 elapsed = time.time() - t0
                 rate = done / elapsed if elapsed else 0
                 if err:
+                    failed += 1
                     print(f"ERROR {err}", flush=True)
                 else:
                     print(
@@ -160,6 +165,10 @@ def main() -> int:
                         f"({100 * done / len(to_upload):.1f}%) {rate:.0f} files/s",
                         flush=True,
                     )
+
+        if failed:
+            print(f"{failed} of {len(batches)} batches failed", file=sys.stderr)
+            return 1
 
     if to_delete:
         print(f"deleting {len(to_delete)} remote-only files...", flush=True)
