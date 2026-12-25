@@ -448,6 +448,17 @@ def _smooth_outliers(arr: np.ndarray, threshold: float, use_abs: bool) -> None:
             arr[indices] = arr[indices - 1]
 
 
+def _smooth(values: np.ndarray, kernel: np.ndarray) -> np.ndarray:
+    """Moving average, as long as ``values``.
+
+    For a lap shorter than the kernel, ``mode="same"`` returns ``len(kernel)`` values.
+    """
+    if len(values) >= len(kernel):
+        return np.convolve(values, kernel, mode="same")
+    start = (len(kernel) - 1) // 2
+    return np.convolve(values, kernel)[start : start + len(values)]
+
+
 def _compute_accelerations(
     speed: np.ndarray,
     time_arr: np.ndarray,
@@ -472,7 +483,7 @@ def _compute_accelerations(
     dtime = np.gradient(time_f)
     ax = np.gradient(vx) / dtime
     _smooth_outliers(ax, 25.0, use_abs=False)
-    ax = np.convolve(ax, _KERNEL_3, mode="same")
+    ax = _smooth(ax, _KERNEL_3)
 
     # --- Shared gradient for Y and Z ---
     dx = np.gradient(x_f)
@@ -487,7 +498,7 @@ def _compute_accelerations(
     C = dtheta / (ds + 0.0001)
     ay = np.square(vx) * C
     ay[np.abs(ay) > 150] = 0
-    ay = np.convolve(ay, _KERNEL_9, mode="same")
+    ay = _smooth(ay, _KERNEL_9)
 
     # --- Z acceleration ---
     dz = np.gradient(z_f)
@@ -498,7 +509,7 @@ def _compute_accelerations(
     z_C = z_dtheta / (ds + 0.0001)
     az = np.square(vx) * z_C
     az[np.abs(az) > 150] = 0
-    az = np.convolve(az, _KERNEL_9, mode="same")
+    az = _smooth(az, _KERNEL_9)
 
     return ax, ay, az, time_f
 
